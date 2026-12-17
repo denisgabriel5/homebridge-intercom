@@ -1,6 +1,7 @@
 {
   "displayName": "Intercom",
   "name": "homebridge-intercom",
+  "type": "module",
   "version": "1.9.2",
   "description": "Manage your old intercom via Homebridge. \nIt consists of two accessories: a doorbell (for checking and notifyng if the intercom rings) and a lock mechanism (for opening the intercom door).",
   "license": "Apache-2.0",
@@ -13,8 +14,8 @@
     "url": "https://github.com/denisgabriel5/homebridge-intercom/issues"
   },
   "engines": {
-    "node": "^20.15.1 || ^22",
-    "homebridge": "^1.8.2 || ^2.0.0-beta.0"
+    "node": "^22.12.0 || ^24.0.0 || ^26.0.0",
+    "homebridge": "^1.8.2 || ^2.0.0"
   },
   "main": "dist/index.js",
   "scripts": {
@@ -35,7 +36,7 @@
     "@stylistic/eslint-plugin": "^5.10.0",
     "@types/node": "^22.10.0",
     "eslint": "^9.39.5",
-    "homebridge": "^1.8.2",
+    "homebridge": "^2.5.1",
     "nodemon": "^3.1.14",
     "rimraf": "^6.1.5",
     "ts-node": "^10.9.2",
@@ -46,7 +47,6 @@
     "axios": "^1.22.0"
   },
   "overrides": {
-    "semver": "^7.8.6",
     "nodemon": {
       "minimatch": "^11.0.13"
     }

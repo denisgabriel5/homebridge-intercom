@@ -1,8 +1,8 @@
-import { Characteristic, PlatformAccessory, Service } from 'homebridge';
+import type { Characteristic, PlatformAccessory, Service } from 'homebridge';
 
-import { IntercomConfig, IntercomPlatform } from './intercomPlatform';
-import { ShellyUniDoorbell } from './shellyUni/shellyUniDoorbell';
-import { ShellyUniLockMechanism } from './shellyUni/shellyUniLockMechanism';
+import { IntercomConfig, IntercomPlatform } from './intercomPlatform.js';
+import { ShellyUniDoorbell } from './shellyUni/shellyUniDoorbell.js';
+import { ShellyUniLockMechanism } from './shellyUni/shellyUniLockMechanism.js';
 
 
 export class IntercomAccessory {
