@@ -1,8 +1,11 @@
-import { Characteristic, Service } from 'homebridge';
+import type { Characteristic, Service } from 'homebridge';
 import axios from 'axios';
-import http from 'http';
+import http from 'node:http';
 
-import { IntercomAccessory } from '../intercomAccessory';
+import { IntercomAccessory } from '../intercomAccessory.js';
+
+// how long to wait for the Shelly Uni to answer a status request
+const REQUEST_TIMEOUT_MS = 5000;
 
 export class ShellyUniDoorbell {
   private readonly Service: typeof Service;
@@ -11,6 +14,7 @@ export class ShellyUniDoorbell {
   private ringSensorService;
   private ringSuppressed;
   private server!: http.Server;
+  private pollFailing = false;
 
   public service: Service;
 
@@ -23,10 +27,6 @@ export class ShellyUniDoorbell {
     // create or find an exisitng service for a doorbell
     this.service = this.parent.accessory.getService(this.displayName) ||
       this.parent.accessory.addService(this.Service.Doorbell, this.displayName);
-
-    // create handlers for required characteristics
-    this.service.getCharacteristic(this.Characteristic.ProgrammableSwitchEvent)
-      .onGet(this.handleProgrammableSwitchEventGet.bind(this));
 
     // create or find an exisitng service for a occupancy sensor, which will be used in automations to signal when the intercom is ringing
     this.ringSensorService = this.parent.accessory.getService('Intercom Ring Sensor') ||
@@ -58,7 +58,7 @@ export class ShellyUniDoorbell {
   }
 
   private initializeWebhook() {
-    this.server = http.createServer(async (req, res) => {
+    this.server = http.createServer((req, res) => {
       if (req.url?.startsWith('/ringing') && req.method === 'GET') {
         const url = new URL(req.url, `http://${req.headers.host}`);
         const status = url.searchParams.get('status');
@@ -72,7 +72,7 @@ export class ShellyUniDoorbell {
 
         this.parent.platform.log.info('Received ringing notification: ' +
           `(ip: ${req.socket.localAddress!}, port: ${req.socket.localPort!})`);
-        this.processRingStatus(parseFloat(status!));
+        this.processRingStatus(status);
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: true }));
@@ -82,30 +82,78 @@ export class ShellyUniDoorbell {
       }
     });
 
-    this.server.listen(this.parent.config.shellyUniWebhookPort!, () => {
-      this.parent.platform.log.info('Intercom plugin is listening for ringing requests on port:', this.parent.config.shellyUniWebhookPort!);
+    const port = this.parent.config.shellyUniWebhookPort!;
+
+    this.server.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EADDRINUSE') {
+        this.parent.platform.log.error(`Cannot listen for ringing requests: port ${port} is already in use. ` +
+          'Choose another Webhook Port in the plugin settings and restart Homebridge.');
+      } else {
+        this.parent.platform.log.error(`Webhook server error on port ${port}: ${err.message}`);
+      }
+    });
+
+    this.server.listen(port, () => {
+      this.parent.platform.log.info('Intercom plugin is listening for ringing requests on port:', port);
     });
   }
 
   private initializePolling() {
-    setInterval(async () => {
-      const statusData = (await axios.get(this.parent.config.shellyUniStatusUrl!)).data;
-      const status = this.parent.config.shellyUniStatusJsonPath!.split('.').reduce((k, v) => {
-        return k && k[v];
-      }, statusData);
+    const intervalMs = this.parent.config.shellyUniPollingInterval! * 1000;
 
-      if (status === undefined) {
-        this.parent.platform.log.error('Status value is undefined, please check your configuration');
-        return;
-      }
+    // schedule the next poll only after the current one has finished, so slow responses never pile up
+    const poll = async () => {
+      await this.pollStatus();
+      setTimeout(poll, intervalMs);
+    };
 
-      this.parent.platform.log.debug('Checking status of the intercom: ', status);
-      this.processRingStatus(parseFloat(status!));
-    }, this.parent.config.shellyUniPollingInterval! * 1000);
+    setTimeout(poll, intervalMs);
   }
 
-  private processRingStatus(status: number) {
-    const statusThreshold = parseFloat(this.parent.config.shellyUniStatusThreshold!);
+  private async pollStatus() {
+    let statusData;
+
+    try {
+      statusData = (await axios.get(this.parent.config.shellyUniStatusUrl!, { timeout: REQUEST_TIMEOUT_MS })).data;
+    } catch (err) {
+      // log the first failure as a warning, then stay quiet until the Shelly Uni is reachable again
+      if (!this.pollFailing) {
+        this.parent.platform.log.warn(`Cannot reach the Shelly Uni status URL (${this.describeError(err)}). ` +
+          'Will keep retrying and report when it is back.');
+        this.pollFailing = true;
+      } else {
+        this.parent.platform.log.debug('Status request failed again:', this.describeError(err));
+      }
+      return;
+    }
+
+    if (this.pollFailing) {
+      this.parent.platform.log.info('Shelly Uni status URL is reachable again');
+      this.pollFailing = false;
+    }
+
+    const status = this.parent.config.shellyUniStatusJsonPath!.split('.').reduce((k, v) => {
+      return k && k[v];
+    }, statusData);
+
+    if (status === undefined) {
+      this.parent.platform.log.error('Status value is undefined, please check your configuration');
+      return;
+    }
+
+    this.parent.platform.log.debug('Checking status of the intercom: ', status);
+    this.processRingStatus(status);
+  }
+
+  private processRingStatus(rawStatus: unknown) {
+    const status = parseFloat(String(rawStatus));
+
+    if (Number.isNaN(status)) {
+      this.parent.platform.log.error(`Status value "${rawStatus}" is not a number, please check your configuration`);
+      return;
+    }
+
+    const statusThreshold = parseFloat(String(this.parent.config.shellyUniStatusThreshold!));
     if (status < statusThreshold) {
       if (this.ringSensorService.getCharacteristic(this.Characteristic.OccupancyDetected).value ===
         this.Characteristic.OccupancyDetected.OCCUPANCY_DETECTED) {
@@ -125,7 +173,9 @@ export class ShellyUniDoorbell {
 
     this.parent.platform.log.info('Intercom rang');
 
-    this.service.updateCharacteristic(this.Characteristic.ProgrammableSwitchEvent, this.ring());
+    // HAP-NodeJS sends every update of ProgrammableSwitchEvent to HomeKit as a new event, even if the value is the same
+    this.service.updateCharacteristic(this.Characteristic.ProgrammableSwitchEvent,
+      this.Characteristic.ProgrammableSwitchEvent.SINGLE_PRESS);
     this.ringSensorService.updateCharacteristic(this.Characteristic.OccupancyDetected,
       this.Characteristic.OccupancyDetected.OCCUPANCY_DETECTED);
 
@@ -140,22 +190,11 @@ export class ShellyUniDoorbell {
     }, this.parent.config.shellyUniRingSuppressionTimeout! * 1000);
   }
 
-  /**
-   * This is a little hack in order to trigger the ProgrammableSwitchEvent
-   */
-  ring() {
-    return !this.service.getCharacteristic(this.Characteristic.ProgrammableSwitchEvent).value;
-  }
-
-  /**
-   * Handle requests to get the current value of the "Programmable Switch Event" characteristic
-   */
-  handleProgrammableSwitchEventGet() {
-    const value = this.service.getCharacteristic(this.Characteristic.ProgrammableSwitchEvent).value;
-
-    this.parent.platform.log.debug('Triggered GET ProgrammableSwitchEvent: ', value);
-
-    return value;
+  private describeError(err: unknown) {
+    if (axios.isAxiosError(err)) {
+      return err.message || err.code || 'unknown error';
+    }
+    return err instanceof Error ? err.message : String(err);
   }
 
   /**

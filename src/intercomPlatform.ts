@@ -1,4 +1,4 @@
-import { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig, Service, Characteristic, UnknownContext }
+import type { API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig, Service, Characteristic, UnknownContext }
   from 'homebridge';
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -124,5 +124,25 @@ export class IntercomPlatform implements DynamicPlatformPlugin {
       // link the intercom to our platform
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [newIntercomAccessory]);
     }
+
+    this.removeStaleAccessories(uuid);
+  }
+
+  /**
+   * Removes cached accessories that no longer match the configured intercom (e.g. after its name was changed),
+   * so they do not linger in HomeKit as unresponsive duplicates
+   */
+  removeStaleAccessories(currentUuid: string) {
+    const staleAccessories = this.accessories.filter(accessory => accessory.UUID !== currentUuid);
+
+    if (staleAccessories.length === 0) {
+      return;
+    }
+
+    for (const accessory of staleAccessories) {
+      this.log.info('Removing stale intercom from cache:', accessory.displayName);
+    }
+
+    this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, staleAccessories);
   }
 }
