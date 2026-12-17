@@ -39,13 +39,16 @@ jobs:
   publish-npm:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets npm verify this workflow via OIDC (trusted publishing), no npm token needed
     steps:
       - uses: actions/checkout@v7
+      # Node.js 24 ships npm 11, and trusted publishing needs npm 11.5.1 or later
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org/
+      - run: npm --version
       - run: npm ci
       - run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{secrets.npm_token}}
