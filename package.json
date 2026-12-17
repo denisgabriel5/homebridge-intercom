@@ -1,7 +1,8 @@
 {
   "displayName": "Intercom",
   "name": "homebridge-intercom",
-  "version": "1.9.2",
+  "type": "module",
+  "version": "2.0.0",
   "description": "Manage your old intercom via Homebridge. \nIt consists of two accessories: a doorbell (for checking and notifyng if the intercom rings) and a lock mechanism (for opening the intercom door).",
   "license": "Apache-2.0",
   "homepage": "https://github.com/denisgabriel5/homebridge-intercom",
@@ -13,8 +14,8 @@
     "url": "https://github.com/denisgabriel5/homebridge-intercom/issues"
   },
   "engines": {
-    "node": "^20.15.1 || ^22",
-    "homebridge": "^1.8.2 || ^2.0.0-beta.0"
+    "node": "^22.12.0 || ^24.0.0 || ^26.0.0",
+    "homebridge": "^1.8.2 || ^2.0.0"
   },
   "main": "dist/index.js",
   "scripts": {
@@ -31,17 +32,23 @@
     "lock"
   ],
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@stylistic/eslint-plugin": "^5.10.0",
     "@types/node": "^22.10.0",
-    "@typescript-eslint/eslint-plugin": "^7.11.0",
-    "@typescript-eslint/parser": "^7.11.0",
-    "eslint": "^8.57.0",
-    "homebridge": "^1.8.2",
-    "nodemon": "^3.1.2",
-    "rimraf": "^5.0.7",
+    "eslint": "^9.39.5",
+    "homebridge": "^2.5.1",
+    "nodemon": "^3.1.14",
+    "rimraf": "^6.1.5",
     "ts-node": "^10.9.2",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "typescript-eslint": "^8.76.0"
   },
   "dependencies": {
-    "axios": "^1.7.4"
+    "axios": "^1.22.0"
+  },
+  "overrides": {
+    "nodemon": {
+      "minimatch": "^11.0.13"
+    }
   }
 }
